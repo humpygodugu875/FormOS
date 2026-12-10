@@ -2,8 +2,8 @@
 
 | Phase | Scope | Acceptance Gate | Status |
 |---|---|---|---|
-| **0** | Environment, compatibility, architecture, minimal project | Install, render, type-check and build succeed; blockers documented | **CONDITIONAL PASS** (Install, type-check, unit tests, build, `/api/health`, and `git init` passed; visual Chrome render and Git commit pending) |
-| **1** | Webcam and pose tracking | Real landmarks follow movement; camera stops correctly | Pending Phase 0 approval |
+| **0** | Environment, compatibility, architecture, minimal project | Install, render, type-check and build succeed; blockers documented | **CONDITIONAL PASS** (Automated checks, HTTP health, and Git checkpoint done; Chrome DOM render blocked by `DevToolsActivePort` ENOENT) |
+| **1** | Webcam and pose tracking | Real landmarks follow movement; camera stops correctly | **Planned** ([Phase 1 CV Plan](./PHASE1_COMPUTER_VISION.md)) — awaiting Phase 0 PASS & implementation approval |
 | **2** | Squat engine and tempo | Controlled rep trials, tracking-loss and duplicate prevention pass | Pending Phase 1 |
 | **3** | Voice conversation | Actual microphone input and spoken contextual responses | Pending Phase 2 |
 | **4** | Tool calling and shared workout state | Commands execute real actions; compound requests and errors handled | Pending Phase 3 |
@@ -21,6 +21,5 @@
 - [x] Run `npm.cmd install` and verify all 15 declared packages resolve with 0 vulnerabilities.
 - [x] Run `npm.cmd run typecheck`, `npm.cmd test`, and `npm.cmd run build`.
 - [x] Start `dev:server` and `dev:client` and verify `/api/health` (direct and Vite-proxied) and `/` HTTP 200 responses.
-- [x] Initialize Git repository (`git init`) and verify `.gitignore` exclusions.
-- [ ] Verify interactive React DOM render in Chrome (pending Chrome remote debugging or manual browser check).
-- [ ] Configure Git author identity (`user.name` / `user.email`) and commit verified Phase 0 checkpoint.
+- [x] Initialize Git repository (`git init`), verify `.gitignore` exclusions, and commit Phase 0 checkpoint.
+- [ ] Verify interactive React DOM render in Chrome (blocked by missing `DevToolsActivePort`; requires Chrome remote debugging enabled or manual browser confirmation).
