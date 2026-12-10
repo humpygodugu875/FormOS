@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-lab-bg: #0b1120;
+  --color-lab-surface: #111827;
+  --color-lab-border: #1e293b;
+}
+
+body {
+  background-color: var(--color-lab-bg);
+  color: #f1f5f9;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
