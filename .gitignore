@@ -6,6 +6,9 @@ dist/
 dist-ssr/
 *.tsbuildinfo
 
+# Synced MediaPipe WASM binaries (regenerated from node_modules via scripts/sync-mediapipe-wasm.mjs)
+public/wasm/
+
 # Environment files (keep .env.example tracked)
 .env
 .env.*

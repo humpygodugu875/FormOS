@@ -3,47 +3,41 @@
 ## 1. System Data Flow
 
 ```text
-Camera → Pose engine → Exercise engine → Movement events
-Microphone → Voice service → AI service → Validated tool registry
-Movement events + Workout state + Memory → Coaching/adaptation engine
-Coaching → Speech or approved action → Verification → Memory
+MediaPipe landmarks → SquatEngine → Actual Squat Metrics → CoachingDecisionEngine → CoachingDecisionEvent → Zustand + CoachingPanel
+                                         ↓                                                                        ↓
+User voice command ↔ Gemini Live Proxy (/api/voice/ws) ↔ ActionExecutor + ConfirmationGate + WorkoutContextBridge ← VoiceCoachingDispatcher
 ```
 
 ## 2. Ownership Boundaries
 
-- **Deterministic Core (`src/engines/`, `src/stores/`)**: Owns knee angle math, squat state machine (`not_ready`, `standing`, `descending`, `lowered`, `ascending`, `completed`, `tracking_lost`), rep counting, rest timers, workout state transitions, personal record calculation, and before/after tempo statistics.
-- **Voice & AI Layer (`src/features/voice/`, `src/features/conversation/`, `server/`)**: Owns conversational intent interpretation, spoken responses, and validated tool selection. Never mutates state directly or fabricates measurements.
-- **Memory & Storage (`src/features/memory/`, `src/services/`)**: Persists structured `UserProfile`, `WorkoutSession`, `PersonalRecord`, and `CoachingEvent` entries locally behind a storage interface without storing raw audio or video.
-
-## 3. Planned Module Layout
-
-```text
-src/
-  features/
-    camera/         # Phase 1: webcam permission, stream lifecycle, stop cleanup
-    pose/           # Phase 1: MediaPipe PoseLandmarker + canvas overlay
-    exercises/      # Phase 2: squat angle calculation, state machine, tempo
-    voice/          # Phase 3: Gemini Live audio / Web Speech fallback
-    conversation/   # Phase 3-4: transcript, tool call logs, confirmation flow
-    workout/        # Phase 4-5: workout controls, timers, live dashboard
-    memory/         # Phase 6: profile, session history, PRs
-    diagnostics/    # Phase 0+: subsystem health, errors, report export
-  engines/          # Pure deterministic functions (angles, squat FSM, stats)
-  stores/           # Zustand shared state
-  services/         # Storage adapter, API client
-  types/            # Shared contracts (src/types/contracts.ts)
-server/             # Minimal Node.js HTTP server, Zod env/tool validation, Gemini credentials
-tests/              # Vitest unit and integration tests
-docs/               # Architecture, decisions, implementation plan, test reports
-```
-
-## 4. Shared Contracts (`src/types/contracts.ts`)
-
-Phase 0 defines minimal typed interfaces for:
-`PoseFrame`, `ExerciseEvent`, `MovementMetrics`, `WorkoutState`, `CoachingEvent`, `VoiceCommand`, `ToolCall`, `ToolResult`, `UserProfile`, `WorkoutSession`, `PersonalRecord`, and `DiagnosticEvent`.
-
-## 5. Security & Credential Boundary
-
-- `GEMINI_API_KEY` remains exclusively on the Node.js backend (`server/env.ts`).
-- When Gemini Live API is enabled in Phase 3, the backend will mint short-lived ephemeral tokens (`ai.authTokens.create`) so the browser client connects without ever receiving the permanent API key.
-- `.env` and `.env.*` are git-ignored; only `.env.example` is tracked.
+- **Camera & Pose Layer (Phase 1 — Preserved)**: `src/features/camera/` & `src/features/pose/` own webcam permissions, MediaPipe `PoseLandmarker`, and Canvas 2D overlay rendering.
+- **Squat Intelligence Engine (Phase 2 — Preserved)**: `src/engines/poseGeometry.ts`, `squatAnalysis.ts`, `squatEngine.ts` & `src/features/workout/SquatLabPanel.tsx` own deterministic angles, squat FSM, depth, tempo, form feedback, and summaries.
+- **Voice, Context Bridge & Autonomous Agent (Phases 3A, 3B.1, 3B.2 — Preserved)**: `server/voiceSocket.ts`, `src/features/voice/`, `src/features/agent/`, and `src/services/workoutStorage.ts` handle audio streaming, live context updates, and 8 Zod-validated tools with application-enforced confirmations.
+- **Coaching Decision Engine (Phase 3C.1 — Preserved)**:
+  - `src/engines/coachingTypes.ts`: Defines all 10 `CoachingEventType` values (`shallow_depth`, `excessive_torso_lean`, `knee_alignment`, `movement_asymmetry`, `unstable_tracking`, `inconsistent_tempo`, `incomplete_repetition`, `positive_reinforcement`, `workout_milestone`, `recovery_suggestion`), `CoachingDecisionEvent`, `CoachingSessionStats`, and Zod-validated `CoachingConfigSchema`.
+  - `src/engines/coachingEngine.ts`: Deterministic `CoachingDecisionEngine` independent of Gemini and React. Evaluates tracking reliability, form issues, consecutive shallow squats, rolling-window improvement/deterioration trends, tempo consistency CV, and single-fire milestones (`5, 10, 15, 20, 25, 50`) using strict prioritization (`1..6`), configurable cooldowns (`feedbackFrequency` multiplier), and severity-escalation bypass.
+  - `src/features/camera/CameraPosePanel.tsx`: Evaluates `CoachingDecisionEngine` on discrete squat transitions or 250 ms throttled ticks (never running extra pose loops or calling Gemini), emitting to `useAppStore` only when an event fires.
+  - `src/features/workout/CoachingPanel.tsx`: Restrained laboratory card displaying enable/disable toggle, latest coaching decision (message, category, severity, measured value, confidence), stats, independent **Spoken Coaching** toggle (`spokenCoachingEnabled`), and `Last spoken` status.
+- **Real-Time Voice Coaching Delivery (Phase 3C.2 — Implemented)**:
+  - `src/features/voice/voiceCoachingDispatcher.ts`: Bounded priority queue (`maxQueueSize = 6`), per-event-type cooldowns with `critical` severity escalation bypass, cue ID + 4 s content deduplication, minimum inter-cue spacing (`2000 ms`), non-overlapping gating while Gemini is `speaking` (interrupting via `clearPlayback()` only for critical safety cues), and strict lifecycle clearing on pause, workout completion, session change, spoken coaching disable, or voice disconnect/reconnect.
+  - `src/features/voice/useVoiceConnection.ts` & `voiceSessionManager.ts`: Subscribes outside React rendering to `useAppStore` (`coachingLatestEvent`, `workoutSessionId`, `workout.status`, `spokenCoachingEnabled`, `voiceStatus`) and delivers validated `ClientCoachingCue` payloads over the existing `/api/voice/ws` session via `sendCoachingCue(cue)`.
+  - `src/stores/appStore.ts`: Persists `spokenCoachingEnabled` independently via `localStorage` (`formos.spoken_coaching_enabled.v1`) without affecting visual `CoachingDecisionEngine` rules, and tracks `lastSpokenCoachingEvent`.
+  - `server/voiceProtocol.ts`, `server/voiceConfig.ts`, `server/voiceSocket.ts`: Validates `ClientCoachingCueSchema` (`coaching_cue` message) with Zod, extends `FORMOS_SYSTEM_INSTRUCTION` with `[COACHING CUE]` real-time trainer rules, formats concise cues via `formatCoachingCuePrompt`, and injects them via `geminiSession.sendClientContent({ turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true })` inside a fail-safe `try/catch`.
+- **Training Profile & Performance Analysis (Phase 3D.1 — Implemented)**:
+  - `src/services/workoutStorage.ts`: Adds `persistCompletedSquatSession(...)`, an idempotent completed-session persistence helper shared between `ActionExecutor.handleEndWorkout` and `SquatLabPanel` manual **End & Summarize**, preventing duplicate saves and preserving `notes` and storage error honesty.
+  - `server/trainingProfileTypes.ts`: Zod schemas and TypeScript contracts (`TrainingProfileAnalyzeRequestSchema`, `TrainingProfileSchema`, `MetricTrendSchema`, `FormQualityTrendSchema`, `TrainingInsightSchema`) bounded to `MAX_ANALYSIS_SESSIONS = 100` and explicit `null` / `insufficient_data` representation for missing metrics.
+  - `server/trainingProfileRepository.ts`: Separates storage retrieval/normalization from analytics (`normalizeSessionHistory`, `BoundedSummaryRepository`), filtering corrupted records, preserving unmeasured (`0`/`null`) durations as `null`, deduplicating session IDs, and sorting chronologically.
+  - `server/trainingProfileAnalyzer.ts`: Pure deterministic `analyzeTrainingProfile(input, nowIso)` engine (zero LLM calls) computing totals, weekly frequency/consistency, exercise history, chronological PR progression (`max_repetitions`, `best_squat_depth`), rolling repetition/depth/form-quality/duration trends (`>= 3` session minimum), aggregated notes, and evidence-backed `TrainingInsight[]`.
+  - `server/trainingProfileRoute.ts` & `server/index.ts`: Serves `POST /api/training-profile/analyze` with a 64 KB body limit (`413 PAYLOAD_TOO_LARGE`), strict Zod request/response validation (`400 INVALID_REQUEST` / `INVALID_JSON`), and preserved `/api/health` + `/api/voice/ws`.
+  - `src/features/profile/trainingProfileClient.ts` & `TrainingProfilePanel.tsx`: Loads bounded summaries from `defaultWorkoutStorage`, calls `/api/training-profile/analyze`, validates responses with `TrainingProfileSchema`, and renders empty/loading/error states plus full profile analytics in `Phase0StatusView.tsx`, auto-refreshing only when `lastSavedSessionId`, `currentSessionNotes`, or saved-note tool logs change.
+- **Adaptive Workout Recommendation Engine (Phase 3D.2.1 — Implemented)**:
+  - `server/recommendationTypes.ts`: Zod schemas for configurable thresholds (`RecommendationConfigSchema` validating safe bounds, progression increments, form regression thresholds, and trend confidence requirements) and `WorkoutRecommendationSchema` (`requiresUserApproval: true`, default `recommendationStatus: 'pending_approval'`, 6 categories: `progression`, `maintenance`, `reduced_target`, `recovery_consideration`, `beginner_starting_point`, `insufficient_data`).
+  - `server/recommendationEngine.ts`: Pure deterministic `generateWorkoutRecommendation(trainingProfile, currentTargetReps, config?, nowIso?)` independent of Gemini and reactive stores, plus `resolveRecommendationDecision(...)`.
+  - `server/trainingProfileRoute.ts`: Exposes `POST /api/recommendations/evaluate` enforcing the 64 KB limit and strict Zod input/output validation.
+  - `src/stores/appStore.ts` & `TrainingProfilePanel.tsx`: Exposes a single narrowly scoped `applyApprovedWorkoutTarget(recommendation, maxSafeTarget?)` action (requiring pending approval, bounded integer check, and never mutating workout status/history) with Approve & Apply Target / Dismiss controls in the Training Profile UI.
+- **Recommendation Persistence, Analytics, Voice & UI Integration (Phase 3D.2.2 Steps 1–4 — Implemented)**:
+  - `src/services/recommendationStorage.ts`: Implements `RecommendationStorageAdapter` (`LocalStorageRecommendationAdapter` under `formos.recommendations.v1` capped at `100` records, plus `InMemoryRecommendationStorageAdapter`), persisted `targetReps` preference (`formos.target_reps.v1`, default `10`), idempotent `recordEvaluatedRecommendation(...)`, and lifecycle transitions (`pending_approval` → `approved` | `dismissed` | `superseded`).
+  - `server/recommendationAnalytics.ts`: Pure deterministic `computeRecommendationAnalytics(rawRecords, nowIso, options)` (zero Gemini/LLM or persistence calls) computing approval/dismissal/supersession totals and rates, 6-category distribution, average targets and positive-baseline deltas, `7d`/`30d`/`allTime` time windows, approval-trend direction, newest-first decision history, and descriptive non-causal post-decision workout association indicators (`effectiveness`).
+  - `server/trainingProfileRoute.ts` & `src/features/profile/trainingProfileClient.ts`: Exposes `POST /api/recommendations/analytics` with `64 KB` body guard (`413`), Zod input (`400`) and response validation, `500` unexpected-error handling, `fetchRecommendationAnalytics(...)`, `reconcileRecommendationWithStorage(...)` (suppressing duplicate dismissed suggestions on unchanged history and skipping redundant API requests), `approveRecommendationInUI(...)`, and `dismissRecommendationInUI(...)`.
+  - `src/features/agent/toolSchemas.ts`, `server/voiceTools.ts`, `confirmationGate.ts`, `actionExecutor.ts`, `server/voiceConfig.ts`, & `useVoiceConnection.ts`: Registers 5 Zod-validated recommendation voice tools (`get_latest_workout_recommendation`, `explain_workout_recommendation`, `get_recommendation_analytics`, `approve_workout_recommendation`, `dismiss_workout_recommendation`), totaling 13 agent tools. Approval & dismissal pass single-use `ConfirmationGate`, persist `resolutionSource: 'voice'`, prevent mid-workout target mutation, and synchronize the UI via `recommendationRevision`.
+  - `src/features/profile/TrainingProfilePanel.tsx`: Splits pure presentational `TrainingProfileView` from store/API orchestration `TrainingProfilePanel`, rendering **Recommendation Lifecycle & History** (all 4 states, deliberate **Re-evaluate**, newest-first persisted table capped at 100), **Recommendation Analytics Dashboard** (6 overview cards, `Unavailable` acceptance rate guard, `< 3` decisions no-preference guardrail, all 6 categories, error + **Retry Analytics** while preserving locally stored records), and single-flight request deduplication.

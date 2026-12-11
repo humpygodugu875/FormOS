@@ -2,24 +2,18 @@
 
 | Phase | Scope | Acceptance Gate | Status |
 |---|---|---|---|
-| **0** | Environment, compatibility, architecture, minimal project | Install, render, type-check and build succeed; blockers documented | **CONDITIONAL PASS** (Automated checks, HTTP health, and Git checkpoint done; Chrome DOM render blocked by `DevToolsActivePort` ENOENT) |
-| **1** | Webcam and pose tracking | Real landmarks follow movement; camera stops correctly | **Planned** ([Phase 1 CV Plan](./PHASE1_COMPUTER_VISION.md)) — awaiting Phase 0 PASS & implementation approval |
-| **2** | Squat engine and tempo | Controlled rep trials, tracking-loss and duplicate prevention pass | Pending Phase 1 |
-| **3** | Voice conversation | Actual microphone input and spoken contextual responses | Pending Phase 2 |
-| **4** | Tool calling and shared workout state | Commands execute real actions; compound requests and errors handled | Pending Phase 3 |
-| **5** | Core integration (GO/NO-GO gate) | Camera, voice and state work simultaneously without interference | Pending Phase 4 |
-| **6** | Memory and PRs | Actual sessions survive reload; records computed correctly | Pending Phase 5 |
-| **7** | Adaptive coaching and verification | Actual before/after measurements and explainable decisions | Pending Phase 6 |
-| **8** | Reliability testing | Extended operation, failure fallbacks and evidence-based readiness report | Pending Phase 7 |
-
-## Phase 0 Checklist
-
-- [x] Inspect existing workspace and CLI tools (`node`, `npm.cmd`, `git`).
-- [x] Verify compatible package versions and breaking changes against official documentation.
-- [x] Define minimal typed contracts (`src/types/contracts.ts`) and security boundaries (`.gitignore`, `.env.example`, `server/env.ts`).
-- [x] Scaffold minimal React + Vite + TypeScript + Tailwind v4 + Zustand frontend and Node + Zod backend.
-- [x] Run `npm.cmd install` and verify all 15 declared packages resolve with 0 vulnerabilities.
-- [x] Run `npm.cmd run typecheck`, `npm.cmd test`, and `npm.cmd run build`.
-- [x] Start `dev:server` and `dev:client` and verify `/api/health` (direct and Vite-proxied) and `/` HTTP 200 responses.
-- [x] Initialize Git repository (`git init`), verify `.gitignore` exclusions, and commit Phase 0 checkpoint.
-- [ ] Verify interactive React DOM render in Chrome (blocked by missing `DevToolsActivePort`; requires Chrome remote debugging enabled or manual browser confirmation).
+| **0** | Environment, compatibility, architecture, minimal project | Install, render, type-check and build succeed; blockers documented | **PASS** |
+| **1** | Webcam and pose tracking | Real landmarks follow movement; camera stops correctly | **PASS** |
+| **2** | Squat engine and tempo | Controlled rep trials, tracking-loss and duplicate prevention pass | **PASS** |
+| **3A** | Gemini Live API voice connection | Real mic input, backend proxy auth, spoken AI response, clean disconnect | **PASS** |
+| **3B.1** | Live Workout Context Bridge | Gemini Live answers live workout questions accurately from actual state | **PASS** |
+| **3B.2** | Autonomous Agent & Secure Tool Calling | 8 validated tools, app-enforced confirmation, persistence, and voice integration | **PASS** (User confirmed Phases 0–3B.2 implemented & manually tested) |
+| **3C.1** | Coaching Decision Engine | Deterministic coaching rules, prioritization, cooldowns, trends, milestones | **PASS** (Verified and extended in Phase 3C.2) |
+| **3C.2** | Real-Time Voice Coaching Delivery | Prioritized spoken coaching queue, lifecycle gating, persisted spoken toggle, existing Gemini Live delivery | **PASS** (Automated suite verified; extended by Phase 3D.1) |
+| **3D.1** | Training Profile & Performance Analysis | Deterministic backend `TrainingProfile`, trends, consistency, PR progression, idempotent persistence, profile UI | **PASS** (Automated suite verified; extended by Phase 3D.2.1) |
+| **3D.2.1** | Adaptive Workout Recommendation Decision Engine | Deterministic target recommendations, configurable safety rules, scoped approval UI, `POST /api/recommendations/evaluate` | **PASS** (Automated suite verified; extended by Phase 3D.2.2) |
+| **3D.2.2 (Step 1)** | Recommendation Lifecycle Schemas & Persistence | Persisted recommendation records (`100` cap), target preference persistence, `appStore` scoped sync | **PASS** (Verified and extended by Step 2) |
+| **3D.2.2 (Step 2)** | Recommendation Analytics Engine & API | Pure deterministic analytics, category & time windows, descriptive effectiveness, `POST /api/recommendations/analytics` | **PASS** (Verified and extended by Step 3) |
+| **3D.2.2 (Step 3)** | Voice Tools & ConfirmationGate Integration | 5 recommendation voice tools (`13` total), app-enforced confirmation, `voice` resolution sync | **PASS** (Automated suite verified; extended by Step 4) |
+| **3D.2.2 (Step 4)** | Recommendation UI Lifecycle & Analytics Integration | Lifecycle cards, duplicate dismissal suppression, analytics dashboard, newest-first history, live `recommendationRevision` sync | **CONDITIONAL PASS** (Typecheck, 150 automated tests across 14 files, and Vite build passed; manual browser checklist A–I pending human run) |
+| **3D.2.3 / 4+** | Multi-exercise / Cloud sync / Full UX polish | Beyond Phase 3D.2.2 scope | Pending Phase 3D.2.2 approval |

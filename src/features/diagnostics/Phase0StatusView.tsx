@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { Activity, CheckCircle2, Server, ShieldCheck } from 'lucide-react';
+import { Activity, CheckCircle2, Power, Server, ShieldCheck } from 'lucide-react';
 import { useAppStore } from '../../stores/appStore';
+import { CameraPosePanel } from '../camera/CameraPosePanel';
+import { SquatLabPanel } from '../workout/SquatLabPanel';
+import { CoachingPanel } from '../workout/CoachingPanel';
+import { VoiceAssistantPanel } from '../voice/VoiceAssistantPanel';
+import { WorkoutContextDebugPanel } from '../agent/WorkoutContextDebugPanel';
+import { TrainingProfilePanel } from '../profile/TrainingProfilePanel';
 
 export function Phase0StatusView() {
   const { phase, workout, serverHealth, diagnostics, setServerHealth, addDiagnostic } =
     useAppStore();
   const [checking, setChecking] = useState(false);
+  const [cameraPanelMounted, setCameraPanelMounted] = useState(true);
 
   async function checkServerHealth() {
     setChecking(true);
@@ -55,11 +62,33 @@ export function Phase0StatusView() {
           </p>
           <h1 className="mt-1 text-2xl font-semibold text-slate-100">{phase}</h1>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300">
-          <ShieldCheck className="h-4 w-4 text-sky-400" />
-          Local-first deterministic core
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCameraPanelMounted((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          >
+            <Power className="h-3.5 w-3.5 text-sky-400" />
+            {cameraPanelMounted ? 'Unmount Camera Panel' : 'Mount Camera Panel'}
+          </button>
+          <span className="inline-flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300">
+            <ShieldCheck className="h-4 w-4 text-sky-400" />
+            Local-first deterministic core
+          </span>
+        </div>
       </header>
+
+      {cameraPanelMounted && <CameraPosePanel />}
+
+      <VoiceAssistantPanel />
+
+      <WorkoutContextDebugPanel />
+
+      <SquatLabPanel />
+
+      <TrainingProfilePanel />
+
+      <CoachingPanel />
 
       <section className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-5">
@@ -122,7 +151,7 @@ export function Phase0StatusView() {
       <section className="rounded-lg border border-slate-800 bg-slate-900/70 p-5">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
           <CheckCircle2 className="h-4 w-4 text-sky-400" />
-          Phase 0 Diagnostic Log
+          Diagnostic Log
         </h2>
         <ul className="mt-3 space-y-2 font-mono text-xs text-slate-300">
           {diagnostics.map((item) => (
